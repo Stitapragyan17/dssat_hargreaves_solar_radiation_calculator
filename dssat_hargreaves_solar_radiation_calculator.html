@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSSAT Hargreaves–Samani Solar Radiation (SRAD) Calculator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for interactive time-series visualization -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbar for data preview */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 shrink-0">
+          <!-- Sun SVG Icon -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+            DSSAT Solar Radiation (<span class="font-mono text-amber-600">SRAD</span>) Calculator
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500">
+            Hargreaves–Samani Estimation &bull; Client-Side CSV to <span class="font-mono font-medium text-slate-700">.WTH</span> Generator
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          100% Local &amp; Private (No Server Upload)
+        </span>
+        <button id="btnToggleFormula" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          Equations &amp; Help
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification / Toast Banner (Replaces alert()) -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-start gap-3 transition-all">
+    <div id="toastIcon" class="mt-0.5 text-amber-400 shrink-0">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+      </svg>
+    </div>
+    <div class="text-sm flex-1" id="toastMessage"></div>
+    <button id="toastClose" type="button" class="text-slate-400 hover:text-white text-xs font-semibold cursor-pointer">✕</button>
+  </div>
+
+  <!-- Collapsible Equation & Methodology Panel -->
+  <section id="formulaPanel" class="hidden bg-slate-900 text-slate-200 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-amber-400">Hargreaves–Samani &amp; FAO-56 Extraterrestrial Radiation Formulation</h2>
+        <button id="btnCloseFormula" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">Hide ✕</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+        <div class="bg-slate-800/80 p-4 rounded-xl border border-slate-700">
+          <div class="font-semibold text-white mb-1">1. Daily Solar Radiation (SRAD)</div>
+          <div class="font-mono text-amber-300 bg-slate-950/60 p-2 rounded-lg mb-2">
+            SRAD = kT × Ra × √(max(0, TMAX - TMIN))
+          </div>
+          <p class="text-slate-400 leading-relaxed">
+            Units: <span class="text-slate-200">MJ m⁻² day⁻¹</span>. Default <span class="font-mono text-slate-200">kT = 0.16</span> (interior/continental ~0.16–0.19; humid/coastal ~0.14–0.16).
+          </p>
+        </div>
+        <div class="bg-slate-800/80 p-4 rounded-xl border border-slate-700">
+          <div class="font-semibold text-white mb-1">2. Extraterrestrial Radiation (Ra)</div>
+          <div class="font-mono text-emerald-300 bg-slate-950/60 p-2 rounded-lg mb-2">
+            Ra = (1440/π) · Gsc · dr · [ωs·sin(φ)·sin(δ) + cos(φ)·cos(δ)·sin(ωs)]
+          </div>
+          <p class="text-slate-400 leading-relaxed">
+            <span class="font-mono text-slate-200">Gsc = 0.0820</span> MJ m⁻² min⁻¹, <span class="font-mono text-slate-200">φ = LAT·π/180</span>, <span class="font-mono text-slate-200">dr = 1 + 0.033·cos(2πJ/365)</span>.
+          </p>
+        </div>
+        <div class="bg-slate-800/80 p-4 rounded-xl border border-slate-700">
+          <div class="font-semibold text-white mb-1">3. Solar Declination &amp; Sunset Angle</div>
+          <div class="font-mono text-sky-300 bg-slate-950/60 p-2 rounded-lg mb-2">
+            δ = 0.409·sin(2πJ/365 - 1.39)<br/>
+            ωs = arccos(-tan(φ)·tan(δ))
+          </div>
+          <p class="text-slate-400 leading-relaxed">
+            <span class="font-mono text-slate-200">J</span> is Day of Year (1–366). DSSAT <span class="font-mono text-slate-200">.WTH</span> also uses <span class="font-mono text-slate-200">TAV</span> (long-term mean temp) and <span class="font-mono text-slate-200">AMP</span> (monthly mean temp amplitude).
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 space-y-6">
+
+    <!-- Step 1 & Step 2 Grid: Station Setup + File Upload -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Card: Station Coordinates & Hargreaves Parameters (5 cols) -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">1</span>
+              <h2 class="text-base font-bold text-slate-900">Station &amp; Model Settings</h2>
+            </div>
+            <span class="text-xs font-mono text-slate-400">DSSAT Header</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3.5">
+            <!-- Station Code -->
+            <div>
+              <label for="inputStation" class="block text-xs font-semibold text-slate-700 mb-1">Station ID (4-Char)</label>
+              <input id="inputStation" type="text" maxlength="4" value="PATN"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+                placeholder="e.g., PATN" />
+            </div>
+
+            <!-- Elevation -->
+            <div>
+              <label for="inputElev" class="block text-xs font-semibold text-slate-700 mb-1">Elevation (m)</label>
+              <input id="inputElev" type="number" step="1" value="53"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+                placeholder="e.g., 53" />
+            </div>
+
+            <!-- Latitude -->
+            <div>
+              <label for="inputLat" class="block text-xs font-semibold text-slate-700 mb-1">
+                Latitude (° Dec) <span class="text-rose-500">*</span>
+              </label>
+              <input id="inputLat" type="number" step="0.0001" min="-90" max="90" value="25.5941"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+                placeholder="e.g., 25.5941" />
+              <p class="text-[11px] text-slate-400 mt-0.5">+ North / − South</p>
+            </div>
+
+            <!-- Longitude -->
+            <div>
+              <label for="inputLon" class="block text-xs font-semibold text-slate-700 mb-1">
+                Longitude (° Dec) <span class="text-rose-500">*</span>
+              </label>
+              <input id="inputLon" type="number" step="0.0001" min="-180" max="180" value="85.1376"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
+                placeholder="e.g., 85.1376" />
+              <p class="text-[11px] text-slate-400 mt-0.5">+ East / − West</p>
+            </div>
+          </div>
+
+          <!-- kT Coefficient & Presets -->
+          <div class="mt-4 pt-4 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-1">
+              <label for="inputKt" class="text-xs font-semibold text-slate-700">Empirical Coefficient (<span class="font-mono">kT</span>)</label>
+              <div class="flex gap-1">
+                <button type="button" data-kt="0.145" class="kt-preset px-2 py-0.5 text-[11px] rounded-md bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer">Coastal (0.145)</button>
+                <button type="button" data-kt="0.16" class="kt-preset px-2 py-0.5 text-[11px] rounded-md bg-amber-50 text-amber-700 border border-amber-300 font-semibold hover:bg-amber-100 transition cursor-pointer">Standard (0.16)</button>
+                <button type="button" data-kt="0.175" class="kt-preset px-2 py-0.5 text-[11px] rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition cursor-pointer">Arid (0.175)</button>
+              </div>
+            </div>
+            <input id="inputKt" type="number" step="0.001" min="0.05" max="0.30" value="0.160"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500" />
+          </div>
+
+          <!-- Optional FAO-56 Clear-Sky Cap -->
+          <div class="mt-3 flex items-center justify-between bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200/80">
+            <div>
+              <label for="chkClearSkyCap" class="text-xs font-semibold text-slate-700 cursor-pointer">Cap at Clear-Sky Radiation (<span class="font-mono">Rso</span>)</label>
+              <p class="text-[11px] text-slate-500">Limits SRAD ≤ (0.75 + 2×10⁻⁵·Elev)·Ra</p>
+            </div>
+            <input id="chkClearSkyCap" type="checkbox" class="w-4 h-4 accent-amber-600 rounded cursor-pointer" />
+          </div>
+        </div>
+
+        <button id="btnRecalculate" type="button"
+          class="mt-4 w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          Recalculate SRAD
+        </button>
+      </div>
+
+      <!-- Right Card: CSV Upload & Smart Column Mapping (7 cols) -->
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">2</span>
+              <h2 class="text-base font-bold text-slate-900">Upload Daily Weather CSV</h2>
+            </div>
+            <button id="btnDownloadSample" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              Download Sample CSV
+            </button>
+          </div>
+
+          <!-- Drag & Drop Zone -->
+          <div id="dropZone"
+            class="border-2 border-dashed border-slate-300 hover:border-amber-500 bg-slate-50/70 hover:bg-amber-50/30 rounded-2xl p-6 text-center transition cursor-pointer">
+            <input id="fileInput" type="file" accept=".csv,.txt" class="hidden" />
+            <div class="w-11 h-11 rounded-full bg-white border border-slate-200 shadow-2xs mx-auto flex items-center justify-center text-amber-600 mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-slate-800" id="fileLabel">
+              Click to browse or drag &amp; drop your weather <span class="font-mono text-amber-600">.csv</span> file here
+            </p>
+            <p class="text-xs text-slate-500 mt-1">
+              Expected columns: <span class="font-mono">Date</span>, <span class="font-mono">TMAX (°C)</span>, <span class="font-mono">TMIN (°C)</span>, and <span class="font-mono">Rainfall (mm)</span>
+            </p>
+          </div>
+
+          <!-- Smart Column Mapping Bar (Appears once a file is loaded) -->
+          <div id="columnMappingBox" class="hidden mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Detected CSV Column Mapping</span>
+              <span id="detectedRowBadge" class="text-xs font-mono px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-medium">0 rows</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Date Column</label>
+                <select id="mapDate" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-amber-500"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">TMAX (°C)</label>
+                <select id="mapTmax" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-amber-500"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">TMIN (°C)</label>
+                <select id="mapTmin" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-amber-500"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rainfall (mm)</label>
+                <select id="mapRain" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-amber-500"></select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Demo Loader -->
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>No CSV handy right now?</span>
+          <button id="btnLoadDemoData" type="button" class="font-semibold text-amber-600 hover:text-amber-700 underline underline-offset-2 cursor-pointer">
+            Load 365-Day Sample Dataset into Calculator →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results Section (Hidden until data is processed) -->
+    <div id="resultsContainer" class="hidden space-y-6">
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Valid Days</div>
+          <div id="kpiDays" class="text-xl font-bold font-mono text-slate-900 mt-1">—</div>
+          <div id="kpiDateSpan" class="text-[11px] text-slate-500 mt-0.5 truncate">—</div>
+        </div>
+
+        <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Mean SRAD</div>
+          <div id="kpiMeanSrad" class="text-xl font-bold font-mono text-amber-900 mt-1">—</div>
+          <div class="text-[11px] text-amber-700/80 mt-0.5">MJ m⁻² day⁻¹</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mean Ra</div>
+          <div id="kpiMeanRa" class="text-xl font-bold font-mono text-slate-900 mt-1">—</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Extraterrestrial</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mean Tmax / Tmin</div>
+          <div id="kpiTemps" class="text-lg font-bold font-mono text-slate-900 mt-1">—</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">°C daily average</div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Rainfall</div>
+          <div id="kpiRain" class="text-xl font-bold font-mono text-sky-700 mt-1">—</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">mm cumulative</div>
+        </div>
+
+        <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80 shadow-2xs">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">DSSAT TAV / AMP</div>
+          <div id="kpiTavAmp" class="text-lg font-bold font-mono text-emerald-900 mt-1">—</div>
+          <div class="text-[11px] text-emerald-700/80 mt-0.5">Auto header params</div>
+        </div>
+      </div>
+
+      <!-- Data Quality Notice (Shown if anomalies detected) -->
+      <div id="qcAlertBox" class="hidden bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl text-xs flex items-start gap-2.5">
+        <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+        </svg>
+        <div id="qcAlertText"></div>
+      </div>
+
+      <!-- Interactive Chart Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Calculated Solar Radiation (<span class="font-mono text-amber-600">SRAD</span>) vs. Extraterrestrial (<span class="font-mono text-slate-500">Ra</span>)</h3>
+            <p class="text-xs text-slate-500">Visual quality check of seasonal solar envelope and diurnal temperature-driven cloud attenuation</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="chartYearFilter" class="text-xs font-semibold text-slate-600">View Range:</label>
+            <select id="chartYearFilter" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-amber-500">
+              <option value="ALL">All Records (up to 730d)</option>
+            </select>
+          </div>
+        </div>
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="sradChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Export & Data Preview Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <!-- Toolbar -->
+        <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Processed Weather Data &amp; DSSAT Export</h3>
+            <p class="text-xs text-slate-500">Verify daily calculated values and download in CSV or fixed-width DSSAT <span class="font-mono">.WTH</span> format</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="btnExportCsv" type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              Export Enriched CSV
+            </button>
+
+            <button id="btnExportWth" type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+              Download DSSAT <span class="font-mono">.WTH</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabs: Table View vs Raw DSSAT .WTH Preview -->
+        <div class="px-5 sm:px-6 pt-3 bg-slate-50 border-b border-slate-200 flex items-center gap-4">
+          <button id="tabTable" type="button" class="pb-2.5 text-xs font-bold border-b-2 border-amber-500 text-slate-900 cursor-pointer">
+            Daily Table View
+          </button>
+          <button id="tabWthPreview" type="button" class="pb-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 cursor-pointer">
+            DSSAT .WTH File Preview
+          </button>
+        </div>
+
+        <!-- Table View Panel -->
+        <div id="panelTable">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4">Date</th>
+                  <th class="py-3 px-4">DSSAT @DATE</th>
+                  <th class="py-3 px-4">DOY (J)</th>
+                  <th class="py-3 px-4 text-right">Ra (MJ/m²/d)</th>
+                  <th class="py-3 px-4 text-right">TMAX (°C)</th>
+                  <th class="py-3 px-4 text-right">TMIN (°C)</th>
+                  <th class="py-3 px-4 text-right">RAIN (mm)</th>
+                  <th class="py-3 px-4 text-right text-amber-700 bg-amber-50/50">SRAD (MJ/m²/d)</th>
+                </tr>
+              </thead>
+              <tbody id="previewTableBody" class="divide-y divide-slate-100 text-xs font-mono"></tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Footer -->
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-600">
+            <div id="paginationInfo">Showing 0–0 of 0 rows</div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnPrevPage" type="button" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Previous</button>
+              <span id="pageIndicator" class="px-2 font-mono font-semibold">Page 1</span>
+              <button id="btnNextPage" type="button" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- DSSAT .WTH Raw Preview Panel -->
+        <div id="panelWthPreview" class="hidden p-5 sm:p-6 bg-slate-900 text-emerald-300">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-mono text-slate-400" id="wthFilenamePreview">PATN2401.WTH (First 40 lines preview)</span>
+            <button id="btnCopyWth" type="button" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer">
+              Copy Snippet
+            </button>
+          </div>
+          <pre id="wthRawText" class="text-xs font-mono overflow-x-auto leading-relaxed max-h-80"></pre>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>Hargreaves &amp; Samani (1985) &bull; Allen et al. (1998) FAO-56 Solar Geometry</span>
+      <span>Designed for DSSAT v4.7 / v4.8 Crop Simulation Workflows</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * Application State
+     */
+    const state = {
+      rawHeaders: [],
+      rawRows: [],
+      processedRows: [],
+      tav: 0,
+      amp: 0,
+      currentPage: 1,
+      rowsPerPage: 25,
+      chartInstance: null,
+      wthFullContent: '',
+      wthFileName: 'SITE0101.WTH',
+    };
+
+    /**
+     * DOM Element References
+     */
+    const el = {
+      inputStation: document.getElementById('inputStation'),
+      inputElev: document.getElementById('inputElev'),
+      inputLat: document.getElementById('inputLat'),
+      inputLon: document.getElementById('inputLon'),
+      inputKt: document.getElementById('inputKt'),
+      chkClearSkyCap: document.getElementById('chkClearSkyCap'),
+      btnRecalculate: document.getElementById('btnRecalculate'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      fileLabel: document.getElementById('fileLabel'),
+      btnDownloadSample: document.getElementById('btnDownloadSample'),
+      btnLoadDemoData: document.getElementById('btnLoadDemoData'),
+      columnMappingBox: document.getElementById('columnMappingBox'),
+      detectedRowBadge: document.getElementById('detectedRowBadge'),
+      mapDate: document.getElementById('mapDate'),
+      mapTmax: document.getElementById('mapTmax'),
+      mapTmin: document.getElementById('mapTmin'),
+      mapRain: document.getElementById('mapRain'),
+      resultsContainer: document.getElementById('resultsContainer'),
+      kpiDays: document.getElementById('kpiDays'),
+      kpiDateSpan: document.getElementById('kpiDateSpan'),
+      kpiMeanSrad: document.getElementById('kpiMeanSrad'),
+      kpiMeanRa: document.getElementById('kpiMeanRa'),
+      kpiTemps: document.getElementById('kpiTemps'),
+      kpiRain: document.getElementById('kpiRain'),
+      kpiTavAmp: document.getElementById('kpiTavAmp'),
+      qcAlertBox: document.getElementById('qcAlertBox'),
+      qcAlertText: document.getElementById('qcAlertText'),
+      chartYearFilter: document.getElementById('chartYearFilter'),
+      previewTableBody: document.getElementById('previewTableBody'),
+      paginationInfo: document.getElementById('paginationInfo'),
+      pageIndicator: document.getElementById('pageIndicator'),
+      btnPrevPage: document.getElementById('btnPrevPage'),
+      btnNextPage: document.getElementById('btnNextPage'),
+      btnExportCsv: document.getElementById('btnExportCsv'),
+      btnExportWth: document.getElementById('btnExportWth'),
+      tabTable: document.getElementById('tabTable'),
+      tabWthPreview: document.getElementById('tabWthPreview'),
+      panelTable: document.getElementById('panelTable'),
+      panelWthPreview: document.getElementById('panelWthPreview'),
+      wthFilenamePreview: document.getElementById('wthFilenamePreview'),
+      wthRawText: document.getElementById('wthRawText'),
+      btnCopyWth: document.getElementById('btnCopyWth'),
+      btnToggleFormula: document.getElementById('btnToggleFormula'),
+      btnCloseFormula: document.getElementById('btnCloseFormula'),
+      formulaPanel: document.getElementById('formulaPanel'),
+      toastBanner: document.getElementById('toastBanner'),
+      toastMessage: document.getElementById('toastMessage'),
+      toastClose: document.getElementById('toastClose'),
+    };
+
+    /**
+     * Show non-blocking notification toast (Never use alert())
+     */
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toastMessage.textContent = msg;
+      el.toastBanner.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toastBanner.classList.add('hidden');
+      }, 5000);
+    }
+
+    el.toastClose.addEventListener('click', () => el.toastBanner.classList.add('hidden'));
+
+    /**
+     * Toggle formula panel
+     */
+    el.btnToggleFormula.addEventListener('click', () => el.formulaPanel.classList.toggle('hidden'));
+    el.btnCloseFormula.addEventListener('click', () => el.formulaPanel.classList.add('hidden'));
+
+    /**
+     * kT Preset buttons
+     */
+    document.querySelectorAll('.kt-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el.inputKt.value = btn.getAttribute('data-kt');
+        if (state.rawRows.length > 0) runCalculations();
+      });
+    });
+
+    /**
+     * Parse flexible date strings into { year, month, day, doy, isoDate, yyddd }
+     * Supports YYYY-MM-DD, YYYY/MM/DD, DD-MM-YYYY, DD/MM/YYYY, MM/DD/YYYY
+     */
+    function parseFlexibleDate(rawStr) {
+      if (!rawStr) return null;
+      const clean = String(rawStr).trim().split(' ')[0]; // strip timestamp if present
+      let year, month, day;
+
+      // ISO format: YYYY-MM-DD or YYYY/MM/DD
+      let m = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (m) {
+        year = parseInt(m[1], 10);
+        month = parseInt(m[2], 10);
+        day = parseInt(m[3], 10);
+      } else {
+        // Slash or dash with 4-digit year at end: DD-MM-YYYY or MM/DD/YYYY
+        m = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+        if (m) {
+          const p1 = parseInt(m[1], 10);
+          const p2 = parseInt(m[2], 10);
+          year = parseInt(m[3], 10);
+          if (p1 > 12) {
+            day = p1;
+            month = p2;
+          } else if (p2 > 12) {
+            month = p1;
+            day = p2;
+          } else {
+            // Ambiguous (both <= 12): default to DD-MM-YYYY if hyphen, MM/DD/YYYY if slash
+            if (clean.includes('-')) {
+              day = p1;
+              month = p2;
+            } else {
+              month = p1;
+              day = p2;
+            }
+          }
+        } else {
+          // Compact YYYYMMDD
+          m = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
+          if (m) {
+            year = parseInt(m[1], 10);
+            month = parseInt(m[2], 10);
+            day = parseInt(m[3], 10);
+          } else {
+            return null;
+          }
+        }
+      }
+
+      if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+        return null;
+      }
+
+      // Compute Day of Year (J) using UTC to avoid daylight saving shifts
+      const dateUtc = Date.UTC(year, month - 1, day);
+      const startOfYearUtc = Date.UTC(year, 0, 1);
+      const doy = Math.floor((dateUtc - startOfYearUtc) / 86400000) + 1;
+
+      const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const yy = String(year).slice(-2);
+      const yyddd = `${yy}${String(doy).padStart(3, '0')}`;
+
+      return { year, month, day, doy, isoDate, yyddd };
+    }
+
+    /**
+     * Core Astronomical & Hargreaves-Samani Solar Radiation Function
+     * @param {number} latDeg - Latitude in decimal degrees
+     * @param {number} doy - Day of year (1 to 366)
+     * @param {number} tmax - Daily maximum temperature (°C)
+     * @param {number} tmin - Daily minimum temperature (°C)
+     * @param {number} kt - Hargreaves empirical adjustment coefficient
+     * @param {number} elev - Elevation in meters (for optional Rso cap)
+     * @param {boolean} applyCap - Whether to cap SRAD at clear-sky Rso
+     */
+    function computeHargreavesSRAD(latDeg, doy, tmax, tmin, kt, elev, applyCap) {
+      const Gsc = 0.0820; // Solar constant (MJ m^-2 min^-1)
+      const phi = (latDeg * Math.PI) / 180.0; // Latitude in radians
+
+      // Inverse relative distance Earth-Sun
+      const dr = 1 + 0.033 * Math.cos((2 * Math.PI * doy) / 365.0);
+
+      // Solar declination (radians)
+      const delta = 0.409 * Math.sin((2 * Math.PI * doy) / 365.0 - 1.39);
+
+      // Sunset hour angle (radians), clamped for polar latitudes
+      const tanProduct = -Math.tan(phi) * Math.tan(delta);
+      const clampedTan = Math.max(-1, Math.min(1, tanProduct));
+      const ws = Math.acos(clampedTan);
+
+      // Daily extraterrestrial radiation Ra (MJ m^-2 day^-1)
+      const ra =
+        ((24 * 60) / Math.PI) *
+        Gsc *
+        dr *
+        (ws * Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.sin(ws));
+
+      // Diurnal temperature range
+      const dT = Math.max(0, tmax - tmin);
+
+      // Hargreaves-Samani solar radiation
+      let srad = kt * ra * Math.sqrt(dT);
+
+      // Optional FAO-56 clear-sky envelope cap
+      if (applyCap) {
+        const rso = (0.75 + 2e-5 * elev) * ra;
+        if (srad > rso) srad = rso;
+      }
+
+      return {
+        ra: Math.max(0, ra),
+        srad: Math.max(0, srad),
+      };
+    }
+
+    /**
+     * Robust CSV Text Parser (handles commas, semicolons, tabs, and quoted fields)
+     */
+    function parseCSV(text) {
+      const lines = text
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .filter((l) => l.trim().length > 0);
+
+      if (lines.length < 2) {
+        throw new Error('CSV file must contain a header row and at least one data row.');
+      }
+
+      // Detect delimiter
+      const headerLine = lines[0];
+      const delimiter = headerLine.includes('\t')
+        ? '\t'
+        : headerLine.split(';').length > headerLine.split(',').length
+        ? ';'
+        : ',';
+
+      const splitLine = (line) => {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === delimiter && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current.trim());
+        return result;
+      };
+
+      const headers = splitLine(lines[0]);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = splitLine(lines[i]);
+        if (cols.length >= 3) {
+          const rowObj = {};
+          headers.forEach((h, idx) => {
+            rowObj[h] = cols[idx] !== undefined ? cols[idx] : '';
+          });
+          rows.push(rowObj);
+        }
+      }
+      return { headers, rows };
+    }
+
+    /**
+     * Auto-match column headers to Date, TMAX, TMIN, and RAIN
+     */
+    function populateColumnSelectors(headers) {
+      const selects = [el.mapDate, el.mapTmax, el.mapTmin, el.mapRain];
+      selects.forEach((sel) => {
+        sel.innerHTML = '';
+        headers.forEach((h) => {
+          const opt = document.createElement('option');
+          opt.value = h;
+          opt.textContent = h;
+          sel.appendChild(opt);
+        });
+      });
+
+      const findMatch = (patterns) => {
+        for (const pat of patterns) {
+          const found = headers.find((h) => h.toLowerCase().replace(/[^a-z0-9]/g, '') === pat);
+          if (found) return found;
+        }
+        for (const pat of patterns) {
+          const found = headers.find((h) => h.toLowerCase().includes(pat));
+          if (found) return found;
+        }
+        return headers[0];
+      };
+
+      el.mapDate.value = findMatch(['date', 'yyyymmdd', 'time', 'day']);
+      el.mapTmax.value = findMatch(['tmax', 't2mmax', 'maxtemp', 'tempmax', 'tx']);
+      el.mapTmin.value = findMatch(['tmin', 't2mmin', 'mintemp', 'tempmin', 'tn']);
+      el.mapRain.value = findMatch(['rain', 'precip', 'precipitation', 'prectotcorr', 'prcp', 'rf']);
+    }
+
+    /**
+     * Process loaded data and update UI
+     */
+    function runCalculations() {
+      try {
+        if (state.rawRows.length === 0) {
+          showToast('Please upload a CSV file or load the sample dataset first.');
+          return;
+        }
+
+        const lat = parseFloat(el.inputLat.value);
+        const lon = parseFloat(el.inputLon.value);
+        const elev = parseFloat(el.inputElev.value) || 0;
+        const kt = parseFloat(el.inputKt.value) || 0.16;
+        const applyCap = el.chkClearSkyCap.checked;
+        const stationCode = (el.inputStation.value.trim().toUpperCase() || 'SITE').padEnd(4, 'X').slice(0, 4);
+
+        if (isNaN(lat) || lat < -90 || lat > 90) {
+          showToast('Please enter a valid Latitude between -90 and 90 degrees.');
+          return;
+        }
+        if (isNaN(lon) || lon < -180 || lon > 180) {
+          showToast('Please enter a valid Longitude between -180 and 180 degrees.');
+          return;
+        }
+
+        const colDate = el.mapDate.value;
+        const colTmax = el.mapTmax.value;
+        const colTmin = el.mapTmin.value;
+        const colRain = el.mapRain.value;
+
+        const processed = [];
+        let skippedRows = 0;
+        let invertedTempRows = 0;
+
+        for (const r of state.rawRows) {
+          const parsedDate = parseFlexibleDate(r[colDate]);
+          const tmax = parseFloat(r[colTmax]);
+          const tmin = parseFloat(r[colTmin]);
+          let rain = parseFloat(r[colRain]);
+
+          if (!parsedDate || isNaN(tmax) || isNaN(tmin)) {
+            skippedRows++;
+            continue;
+          }
+          if (isNaN(rain) || rain < 0) rain = 0;
+          if (tmax < tmin) invertedTempRows++;
+
+          const { ra, srad } = computeHargreavesSRAD(lat, parsedDate.doy, tmax, tmin, kt, elev, applyCap);
+
+          processed.push({
+            ...parsedDate,
+            tmax,
+            tmin,
+            rain,
+            ra,
+            srad,
+            raw: r,
+          });
+        }
+
+        if (processed.length === 0) {
+          showToast('No valid rows could be parsed. Check your Date, TMAX, and TMIN column selections.');
+          return;
+        }
+
+        // Sort chronologically
+        processed.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+        state.processedRows = processed;
+        state.currentPage = 1;
+
+        // Calculate Summary Metrics + DSSAT TAV & AMP
+        let sumSrad = 0, sumRa = 0, sumTmax = 0, sumTmin = 0, sumRain = 0;
+        const monthlySum = new Array(12).fill(0);
+        const monthlyCount = new Array(12).fill(0);
+
+        for (const row of processed) {
+          sumSrad += row.srad;
+          sumRa += row.ra;
+          sumTmax += row.tmax;
+          sumTmin += row.tmin;
+          sumRain += row.rain;
+
+          const tmean = (row.tmax + row.tmin) / 2;
+          monthlySum[row.month - 1] += tmean;
+          monthlyCount[row.month - 1] += 1;
+        }
+
+        const n = processed.length;
+        const meanSrad = sumSrad / n;
+        const meanRa = sumRa / n;
+        const meanTmax = sumTmax / n;
+        const meanTmin = sumTmin / n;
+        const tav = (meanTmax + meanTmin) / 2;
+
+        const validMonthlyMeans = [];
+        for (let m = 0; m < 12; m++) {
+          if (monthlyCount[m] > 0) validMonthlyMeans.push(monthlySum[m] / monthlyCount[m]);
+        }
+        const amp =
+          validMonthlyMeans.length > 1
+            ? (Math.max(...validMonthlyMeans) - Math.min(...validMonthlyMeans)) / 2
+            : 0;
+
+        state.tav = tav;
+        state.amp = amp;
+
+        // Update KPIs
+        el.kpiDays.textContent = n.toLocaleString();
+        el.kpiDateSpan.textContent = `${processed[0].isoDate} → ${processed[n - 1].isoDate}`;
+        el.kpiMeanSrad.textContent = meanSrad.toFixed(2);
+        el.kpiMeanRa.textContent = meanRa.toFixed(2);
+        el.kpiTemps.textContent = `${meanTmax.toFixed(1)} / ${meanTmin.toFixed(1)}`;
+        el.kpiRain.textContent = sumRain.toFixed(1);
+        el.kpiTavAmp.textContent = `${tav.toFixed(1)} / ${amp.toFixed(1)}`;
+
+        // Data Quality Warnings
+        const warnings = [];
+        if (skippedRows > 0) {
+          warnings.push(`${skippedRows} row(s) were skipped due to invalid/missing Date, TMAX, or TMIN.`);
+        }
+        if (invertedTempRows > 0) {
+          warnings.push(`${invertedTempRows} day(s) had TMAX < TMIN (diurnal range clamped to 0, yielding SRAD = 0).`);
+        }
+        if (warnings.length > 0) {
+          el.qcAlertText.textContent = warnings.join(' ');
+          el.qcAlertBox.classList.remove('hidden');
+        } else {
+          el.qcAlertBox.classList.add('hidden');
+        }
+
+        // Populate Year Filter for Chart
+        const years = [...new Set(processed.map((r) => r.year))];
+        el.chartYearFilter.innerHTML = `<option value="ALL">All Records (${Math.min(n, 730)}d shown)</option>`;
+        years.forEach((yr) => {
+          const opt = document.createElement('option');
+          opt.value = yr;
+          opt.textContent = `Year ${yr}`;
+          el.chartYearFilter.appendChild(opt);
+        });
+
+        // Build DSSAT .WTH Content
+        buildDssatWthFile(stationCode, lat, lon, elev, tav, amp, processed);
+
+        // Render UI components
+        el.resultsContainer.classList.remove('hidden');
+        renderChart();
+        renderTablePage();
+      } catch (err) {
+        console.error(err);
+        showToast('Error during calculation: ' + err.message);
+      }
+    }
+
+    /**
+     * Format strictly compliant DSSAT v4.7/v4.8 .WTH Weather File
+     */
+    function buildDssatWthFile(stationCode, lat, lon, elev, tav, amp, rows) {
+      const startYearShort = String(rows[0].year).slice(-2);
+      state.wthFileName = `${stationCode}${startYearShort}01.WTH`;
+
+      const lines = [];
+      lines.push(`*WEATHER DATA : ${stationCode} (Hargreaves-Samani SRAD)`);
+      lines.push('');
+      lines.push('@ INSI      LAT     LONG  ELEV   TAV   AMP REFHT WNDHT');
+
+      const insiStr = `  ${stationCode}`;
+      const latStr = lat.toFixed(3).padStart(9, ' ');
+      const lonStr = lon.toFixed(3).padStart(9, ' ');
+      const elevStr = Math.round(elev).toString().padStart(6, ' ');
+      const tavStr = tav.toFixed(1).padStart(6, ' ');
+      const ampStr = amp.toFixed(1).padStart(6, ' ');
+      const refhtStr = '   2.0';
+      const wndhtStr = '   2.0';
+
+      lines.push(`${insiStr}${latStr}${lonStr}${elevStr}${tavStr}${ampStr}${refhtStr}${wndhtStr}`);
+      lines.push('@DATE    SRAD  TMAX  TMIN  RAIN');
+
+      for (const r of rows) {
+        const dStr = r.yyddd.padStart(5, ' ');
+        const sradStr = r.srad.toFixed(1).padStart(8, ' ');
+        const tmaxStr = r.tmax.toFixed(1).padStart(6, ' ');
+        const tminStr = r.tmin.toFixed(1).padStart(6, ' ');
+        const rainStr = r.rain.toFixed(1).padStart(6, ' ');
+        lines.push(`${dStr}${sradStr}${tmaxStr}${tminStr}${rainStr}`);
+      }
+
+      state.wthFullContent = lines.join('\n') + '\n';
+      el.wthFilenamePreview.textContent = `${state.wthFileName} (Showing first 40 lines)`;
+      el.wthRawText.textContent = lines.slice(0, 40).join('\n');
+    }
+
+    /**
+     * Render Chart.js time-series comparison of SRAD vs Ra
+     */
+    function renderChart() {
+      const selectedYear = el.chartYearFilter.value;
+      let subset = state.processedRows;
+      if (selectedYear !== 'ALL') {
+        subset = subset.filter((r) => String(r.year) === selectedYear);
+      } else if (subset.length > 730) {
+        subset = subset.slice(0, 730);
+      }
+
+      const labels = subset.map((r) => r.isoDate);
+      const sradData = subset.map((r) => Number(r.srad.toFixed(2)));
+      const raData = subset.map((r) => Number(r.ra.toFixed(2)));
+
+      const ctx = document.getElementById('sradChart').getContext('2d');
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+      }
+
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Extraterrestrial Ra (MJ/m²/d)',
+              data: raData,
+              borderColor: '#94a3b8',
+              backgroundColor: 'rgba(148, 163, 184, 0.08)',
+              borderWidth: 1.75,
+              borderDash: [5, 4],
+              pointRadius: 0,
+              fill: false,
+              tension: 0.25,
+            },
+            {
+              label: 'Calculated SRAD (MJ/m²/d)',
+              data: sradData,
+              borderColor: '#d97706',
+              backgroundColor: 'rgba(245, 158, 11, 0.16)',
+              borderWidth: 2,
+              pointRadius: subset.length > 180 ? 0 : 2,
+              pointHoverRadius: 4,
+              fill: true,
+              tension: 0.2,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false,
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                usePointStyle: true,
+                font: { family: 'Inter', size: 12 },
+              },
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleFont: { family: 'JetBrains Mono', size: 12 },
+              bodyFont: { family: 'JetBrains Mono', size: 12 },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                maxTicksLimit: 12,
+                font: { family: 'JetBrains Mono', size: 11 },
+                color: '#64748b',
+              },
+            },
+            y: {
+              beginAtZero: true,
+              title: {
+                display: true,
+                text: 'Radiation (MJ m⁻² day⁻¹)',
+                font: { family: 'Inter', size: 12, weight: '600' },
+                color: '#475569',
+              },
+              ticks: {
+                font: { family: 'JetBrains Mono', size: 11 },
+                color: '#64748b',
+              },
+              grid: {
+                color: '#f1f5f9',
+              },
+            },
+          },
+        },
+      });
+    }
+
+    /**
+     * Render paginated data table
+     */
+    function renderTablePage() {
+      const total = state.processedRows.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.rowsPerPage));
+      if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+      const startIdx = (state.currentPage - 1) * state.rowsPerPage;
+      const endIdx = Math.min(startIdx + state.rowsPerPage, total);
+      const slice = state.processedRows.slice(startIdx, endIdx);
+
+      el.previewTableBody.innerHTML = slice
+        .map(
+          (r) => `
+        <tr class="hover:bg-slate-50/90 transition">
+          <td class="py-2.5 px-4 text-slate-800">${r.isoDate}</td>
+          <td class="py-2.5 px-4 text-slate-500">${r.yyddd}</td>
+          <td class="py-2.5 px-4 text-slate-500">${r.doy}</td>
+          <td class="py-2.5 px-4 text-right text-slate-600">${r.ra.toFixed(2)}</td>
+          <td class="py-2.5 px-4 text-right text-rose-600">${r.tmax.toFixed(1)}</td>
+          <td class="py-2.5 px-4 text-right text-sky-600">${r.tmin.toFixed(1)}</td>
+          <td class="py-2.5 px-4 text-right text-slate-700">${r.rain.toFixed(1)}</td>
+          <td class="py-2.5 px-4 text-right font-bold text-amber-700 bg-amber-50/40">${r.srad.toFixed(2)}</td>
+        </tr>
+      `
+        )
+        .join('');
+
+      el.paginationInfo.textContent = `Showing ${startIdx + 1}–${endIdx} of ${total} days`;
+      el.pageIndicator.textContent = `Page ${state.currentPage} of ${totalPages}`;
+      el.btnPrevPage.disabled = state.currentPage <= 1;
+      el.btnNextPage.disabled = state.currentPage >= totalPages;
+    }
+
+    /**
+     * Handle File Upload (Input or Drag-and-Drop)
+     */
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const { headers, rows } = parseCSV(e.target.result);
+          state.rawHeaders = headers;
+          state.rawRows = rows;
+
+          el.fileLabel.innerHTML = `Loaded: <span class="font-mono text-emerald-700">${file.name}</span>`;
+          el.detectedRowBadge.textContent = `${rows.length.toLocaleString()} rows`;
+          el.columnMappingBox.classList.remove('hidden');
+
+          populateColumnSelectors(headers);
+          runCalculations();
+          showToast(`Successfully loaded ${rows.length} rows from ${file.name}.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    el.dropZone.addEventListener('click', () => el.fileInput.click());
+    el.fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    el.dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      el.dropZone.classList.add('border-amber-500', 'bg-amber-50/40');
+    });
+    el.dropZone.addEventListener('dragleave', () => {
+      el.dropZone.classList.remove('border-amber-500', 'bg-amber-50/40');
+    });
+    el.dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.dropZone.classList.remove('border-amber-500', 'bg-amber-50/40');
+      if (e.dataTransfer.files.length > 0) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    /**
+     * Generate realistic 365-day synthetic sample CSV
+     */
+    function generateSampleCsvText() {
+      const lines = ['DATE,TMAX,TMIN,RAIN'];
+      const year = 2024;
+      for (let doy = 1; doy <= 366; doy++) {
+        const d = new Date(Date.UTC(year, 0, doy));
+        const iso = d.toISOString().slice(0, 10);
+        // Realistic subtropical seasonal temperature & monsoon rainfall curve
+        const phase = ((doy - 110) / 366) * 2 * Math.PI;
+        const isMonsoon = doy >= 165 && doy <= 275;
+        const rainyDay = isMonsoon ? Math.sin(doy * 1.7) > 0.35 : Math.sin(doy * 2.3) > 0.92;
+
+        const baseMax = 30.5 + 7.5 * Math.sin(phase) - (rainyDay ? 3.8 : 0);
+        const diurnalRange = rainyDay ? 6.2 + Math.cos(doy) * 1.1 : 12.8 + Math.sin(doy * 0.7) * 1.8;
+        const tmax = (baseMax + Math.sin(doy * 0.9) * 1.2).toFixed(1);
+        const tmin = (parseFloat(tmax) - diurnalRange).toFixed(1);
+        const rain = rainyDay ? (Math.abs(Math.sin(doy * 3.1)) * (isMonsoon ? 32 : 8)).toFixed(1) : '0.0';
+
+        lines.push(`${iso},${tmax},${tmin},${rain}`);
+      }
+      return lines.join('\n');
+    }
+
+    /**
+     * Helper to trigger browser file download
+     */
+    function triggerDownload(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    el.btnDownloadSample.addEventListener('click', () => {
+      const csvText = generateSampleCsvText();
+      triggerDownload(csvText, 'sample_weather_2024.csv', 'text/csv;charset=utf-8;');
+      showToast('Downloaded sample_weather_2024.csv');
+    });
+
+    el.btnLoadDemoData.addEventListener('click', () => {
+      const csvText = generateSampleCsvText();
+      const { headers, rows } = parseCSV(csvText);
+      state.rawHeaders = headers;
+      state.rawRows = rows;
+      el.fileLabel.innerHTML = `Loaded: <span class="font-mono text-emerald-700">sample_weather_2024.csv (Built-in Demo)</span>`;
+      el.detectedRowBadge.textContent = `${rows.length} rows`;
+      el.columnMappingBox.classList.remove('hidden');
+      populateColumnSelectors(headers);
+      runCalculations();
+      showToast('Loaded 366-day sample dataset and computed SRAD.');
+    });
+
+    /**
+     * Event Listeners for Recalculation, Chart Filter, Pagination, Tabs, and Exports
+     */
+    el.btnRecalculate.addEventListener('click', runCalculations);
+    [el.mapDate, el.mapTmax, el.mapTmin, el.mapRain, el.chkClearSkyCap].forEach((ctrl) => {
+      ctrl.addEventListener('change', () => {
+        if (state.rawRows.length > 0) runCalculations();
+      });
+    });
+
+    el.chartYearFilter.addEventListener('change', renderChart);
+
+    el.btnPrevPage.addEventListener('click', () => {
+      if (state.currentPage > 1) {
+        state.currentPage--;
+        renderTablePage();
+      }
+    });
+    el.btnNextPage.addEventListener('click', () => {
+      const totalPages = Math.ceil(state.processedRows.length / state.rowsPerPage);
+      if (state.currentPage < totalPages) {
+        state.currentPage++;
+        renderTablePage();
+      }
+    });
+
+    // Tab switching
+    el.tabTable.addEventListener('click', () => {
+      el.tabTable.classList.add('border-amber-500', 'text-slate-900', 'font-bold');
+      el.tabTable.classList.remove('border-transparent', 'text-slate-500', 'font-semibold');
+      el.tabWthPreview.classList.remove('border-amber-500', 'text-slate-900', 'font-bold');
+      el.tabWthPreview.classList.add('border-transparent', 'text-slate-500', 'font-semibold');
+      el.panelTable.classList.remove('hidden');
+      el.panelWthPreview.classList.add('hidden');
+    });
+
+    el.tabWthPreview.addEventListener('click', () => {
+      el.tabWthPreview.classList.add('border-amber-500', 'text-slate-900', 'font-bold');
+      el.tabWthPreview.classList.remove('border-transparent', 'text-slate-500', 'font-semibold');
+      el.tabTable.classList.remove('border-amber-500', 'text-slate-900', 'font-bold');
+      el.tabTable.classList.add('border-transparent', 'text-slate-500', 'font-semibold');
+      el.panelWthPreview.classList.remove('hidden');
+      el.panelTable.classList.add('hidden');
+    });
+
+    // Export CSV
+    el.btnExportCsv.addEventListener('click', () => {
+      if (state.processedRows.length === 0) return;
+      const station = (el.inputStation.value.trim().toUpperCase() || 'SITE').slice(0, 4);
+      const header = 'DATE,DSSAT_DATE,DOY,RA_MJ_M2_D,TMAX_C,TMIN_C,RAIN_MM,SRAD_MJ_M2_D';
+      const body = state.processedRows
+        .map(
+          (r) =>
+            `${r.isoDate},${r.yyddd},${r.doy},${r.ra.toFixed(3)},${r.tmax.toFixed(1)},${r.tmin.toFixed(1)},${r.rain.toFixed(1)},${r.srad.toFixed(2)}`
+        )
+        .join('\n');
+      triggerDownload(`${header}\n${body}\n`, `${station}_Hargreaves_SRAD.csv`, 'text/csv;charset=utf-8;');
+      showToast(`Exported ${station}_Hargreaves_SRAD.csv`);
+    });
+
+    // Export DSSAT .WTH
+    el.btnExportWth.addEventListener('click', () => {
+      if (!state.wthFullContent) return;
+      triggerDownload(state.wthFullContent, state.wthFileName, 'text/plain;charset=utf-8;');
+      showToast(`Downloaded DSSAT weather file: ${state.wthFileName}`);
+    });
+
+    // Copy .WTH snippet using execCommand fallback
+    el.btnCopyWth.addEventListener('click', () => {
+      const textarea = document.createElement('textarea');
+      textarea.value = state.wthFullContent;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Copied full DSSAT .WTH content to clipboard.');
+    });
+  </script>
+</body>
+</html>
